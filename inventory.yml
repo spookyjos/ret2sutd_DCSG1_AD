@@ -1,0 +1,219 @@
+all:
+  children:
+    R2D:
+      hosts:
+        R2D-router-debian11-x64:
+          ansible_become: true
+          ansible_become_method: sudo
+          ansible_connection: ssh
+          ansible_host: 192.0.2.101
+          ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+          ansible_ssh_pass: debian
+          ansible_sudo_pass: debian
+          ansible_user: debian
+          proxmox_balloon_min: 536870912
+          proxmox_cpu: 0.00123180468572163
+          proxmox_cpus: 2
+          proxmox_disk: 0
+          proxmox_maxdisk: 214748364800
+          proxmox_maxmem: 2147483648
+          proxmox_mem: 727437312
+          proxmox_memhost: 727437312
+          proxmox_name: R2D-router-debian11-x64
+          proxmox_netin: 1797255744
+          proxmox_netout: 1769920035
+          proxmox_os_id: debian
+          proxmox_os_kernel: 5.10.0-39-amd64
+          proxmox_os_machine: x86_64
+          proxmox_os_name: Debian GNU/Linux
+          proxmox_os_version_id: '11'
+          proxmox_pid: 1549701
+          proxmox_pressurecpufull: 0
+          proxmox_pressurecpusome: 0
+          proxmox_pressureiofull: 0.05
+          proxmox_pressureiosome: 0.05
+          proxmox_pressurememoryfull: 0
+          proxmox_pressurememorysome: 0
+          proxmox_shares: 1000
+          proxmox_status: running
+          proxmox_type: qemu
+          proxmox_uptime: 3450
+          proxmox_vmid: 106
+        dc01:
+          ansible_connection: winrm
+          ansible_host: 10.1.10.10
+          ansible_password: password
+          ansible_user: localuser
+          ansible_winrm_operation_timeout_sec: 240
+          ansible_winrm_read_timeout_sec: 320
+          ansible_winrm_scheme: https
+          ansible_winrm_server_cert_validation: ignore
+          proxmox_cpu: 0.171471197990253
+          proxmox_cpus: 2
+          proxmox_disk: 0
+          proxmox_maxdisk: 268435456000
+          proxmox_maxmem: 4294967296
+          proxmox_mem: 4338335744
+          proxmox_memhost: 4338335744
+          proxmox_name: dc01
+          proxmox_netin: 634629186
+          proxmox_netout: 5878648
+          proxmox_os_id: windows
+          proxmox_os_kernel: '20348'
+          proxmox_os_machine: x86_64
+          proxmox_os_name: Microsoft Windows
+          proxmox_os_version_id: '2022'
+          proxmox_pid: 1551858
+          proxmox_pressurecpufull: 0
+          proxmox_pressurecpusome: 0
+          proxmox_pressureiofull: 0
+          proxmox_pressureiosome: 0
+          proxmox_pressurememoryfull: 0
+          proxmox_pressurememorysome: 0
+          proxmox_status: running
+          proxmox_type: qemu
+          proxmox_uptime: 3356
+          proxmox_vmid: 107
+          win_async_startup_timeout: 3600
+        kali-attacker:
+          ansible_become: true
+          ansible_become_method: sudo
+          ansible_connection: ssh
+          ansible_host: 10.1.10.5
+          ansible_python_interpreter: /usr/bin/python3
+          ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+          ansible_ssh_pass: kali
+          ansible_sudo_pass: kali
+          ansible_user: kali
+          proxmox_cpu: 0.00673440197168027
+          proxmox_cpus: 2
+          proxmox_disk: 0
+          proxmox_maxdisk: 268435456000
+          proxmox_maxmem: 4294967296
+          proxmox_mem: 2164264960
+          proxmox_memhost: 2164264960
+          proxmox_name: kali-attacker
+          proxmox_netin: 1632192
+          proxmox_netout: 76099
+          proxmox_os_id: kali
+          proxmox_os_kernel: 6.19.11+kali-amd64
+          proxmox_os_machine: x86_64
+          proxmox_os_name: Kali GNU/Linux
+          proxmox_os_version_id: '2026.1'
+          proxmox_pid: 1552404
+          proxmox_pressurecpufull: 0
+          proxmox_pressurecpusome: 0
+          proxmox_pressureiofull: 0
+          proxmox_pressureiosome: 0
+          proxmox_pressurememoryfull: 0
+          proxmox_pressurememorysome: 0
+          proxmox_status: running
+          proxmox_type: qemu
+          proxmox_uptime: 3319
+          proxmox_vmid: 108
+        pc1-workstation:
+          ansible_connection: winrm
+          ansible_host: 10.1.10.21
+          ansible_password: password
+          ansible_user: localuser
+          ansible_winrm_operation_timeout_sec: 240
+          ansible_winrm_read_timeout_sec: 320
+          ansible_winrm_scheme: https
+          ansible_winrm_server_cert_validation: ignore
+          proxmox_cpu: 0.00383505927141862
+          proxmox_cpus: 2
+          proxmox_disk: 0
+          proxmox_maxdisk: 268435456000
+          proxmox_maxmem: 4294967296
+          proxmox_mem: 4350947328
+          proxmox_memhost: 4350947328
+          proxmox_name: pc1-workstation
+          proxmox_netin: 648560432
+          proxmox_netout: 6026918
+          proxmox_os_id: windows
+          proxmox_os_kernel: '22621'
+          proxmox_os_machine: x86_64
+          proxmox_os_name: Microsoft Windows
+          proxmox_os_version_id: '11'
+          proxmox_pid: 1552903
+          proxmox_pressurecpufull: 0
+          proxmox_pressurecpusome: 0
+          proxmox_pressureiofull: 0
+          proxmox_pressureiosome: 0
+          proxmox_pressurememoryfull: 0
+          proxmox_pressurememorysome: 0
+          proxmox_status: running
+          proxmox_type: qemu
+          proxmox_uptime: 3281
+          proxmox_vmid: 109
+          win_async_startup_timeout: 3600
+        pc2-mgmt:
+          ansible_connection: winrm
+          ansible_host: 10.1.10.22
+          ansible_password: password
+          ansible_user: localuser
+          ansible_winrm_operation_timeout_sec: 240
+          ansible_winrm_read_timeout_sec: 320
+          ansible_winrm_scheme: https
+          ansible_winrm_server_cert_validation: ignore
+          proxmox_cpu: 0.00346721263638244
+          proxmox_cpus: 2
+          proxmox_disk: 0
+          proxmox_maxdisk: 268435456000
+          proxmox_maxmem: 4294967296
+          proxmox_mem: 4342222848
+          proxmox_memhost: 4342222848
+          proxmox_name: pc2-mgmt
+          proxmox_netin: 473264023
+          proxmox_netout: 5463153
+          proxmox_os_id: windows
+          proxmox_os_kernel: '19045'
+          proxmox_os_machine: x86_64
+          proxmox_os_name: Microsoft Windows
+          proxmox_os_version_id: '10'
+          proxmox_pid: 1553703
+          proxmox_pressurecpufull: 0
+          proxmox_pressurecpusome: 0
+          proxmox_pressureiofull: 0
+          proxmox_pressureiosome: 0
+          proxmox_pressurememoryfull: 0
+          proxmox_pressurememorysome: 0
+          proxmox_status: running
+          proxmox_type: qemu
+          proxmox_uptime: 3134
+          proxmox_vmid: 110
+          win_async_startup_timeout: 3600
+    R2D_linux_endpoints:
+      hosts:
+        kali-attacker: {}
+    R2D_router:
+      hosts:
+        R2D-router-debian11-x64: {}
+    R2D_test_range_dc:
+      hosts:
+        dc01: {}
+    R2D_test_range_network:
+      hosts:
+        dc01: {}
+    R2D_windows_endpoints:
+      hosts:
+        pc1-workstation: {}
+        pc2-mgmt: {}
+    debian:
+      hosts:
+        R2D-router-debian11-x64: {}
+    kali:
+      hosts:
+        kali-attacker: {}
+    running:
+      hosts:
+        R2D-router-debian11-x64: {}
+        dc01: {}
+        kali-attacker: {}
+        pc1-workstation: {}
+        pc2-mgmt: {}
+    windows:
+      hosts:
+        dc01: {}
+        pc1-workstation: {}
+        pc2-mgmt: {}

@@ -1,0 +1,377 @@
+---
+# -------------------------------------------------------------------------
+# PLAY 1: KALI LINUX CONFIGURATION (The Attacker Box)
+# -------------------------------------------------------------------------
+- name: Setup Attacker Tooling
+  hosts: kali-attacker
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Create ARETE folder on Kali Desktop
+      file:
+        path: /home/kali/Desktop/ARETE
+        state: directory
+        owner: kali
+        group: kali
+        mode: '0755'
+
+    - name: Ensure Python packaging dependencies are present on Kali
+      apt:
+        name:
+          - python3-pip
+          - pipx
+        state: present
+        update_cache: true
+
+# -------------------------------------------------------------------------
+# PLAY 2: DOMAIN CONTROLLER CONFIGURATION (DC01)
+# -------------------------------------------------------------------------
+- name: Setup Active Directory Objects and DC Security
+  hosts: dc01
+  gather_facts: true
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Create John Tan (Workstation User)
+      microsoft.ad.user:
+        name: john.tan
+        password: "{{ password_john }}"
+        state: present
+
+    - name: Create SQL Service Account (Kerberoastable)
+      microsoft.ad.user:
+        name: svc_mssql
+        password: "{{ password_mssql }}"
+        state: present
+        spn:
+          add:
+            - "MSSQLSvc/pc2-mgmt.{{ domain_name }}:1433"
+
+    - name: Create Backup Service Account
+      microsoft.ad.user:
+        name: svc_backup
+        password: "{{ password_backup }}"
+        state: present
+
+    - name: Remove Challenge Admin Account if Present
+      microsoft.ad.user:
+        name: "{{ challenge_admin_user | default('dc_challenge_admin') }}"
+        state: absent
+
+    - name: Set DC Access Rights (The "Lock and Key")
+      ansible.windows.win_user_right:
+        name: "{{ item.priv }}"
+        users: "{{ item.users }}"
+        action: "{{ item.action }}"
+      loop:
+        # Granting Backup Account Access
+        - { priv: 'SeRemoteInteractiveLogonRight', users: ['{{ netbios_name }}\svc_backup'], action: 'add' }
+        - { priv: 'SeNetworkLogonRight', users: ['{{ netbios_name }}\svc_backup'], action: 'add' }
+        - { priv: 'SeRestorePrivilege', users: ['{{ netbios_name }}\svc_backup'], action: 'add' }
+
+    - name: Allow Backup Account WinRM on DC
+      ansible.windows.win_group_membership:
+        name: "Remote Management Users"
+        members: ['{{ netbios_name }}\svc_backup']
+        state: present
+
+    - name: Ensure WinRM Is Running on DC
+      ansible.windows.win_service:
+        name: WinRM
+        state: started
+        start_mode: auto
+
+    - name: Enable RDP on DC
+      ansible.windows.win_regedit:
+        path: HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server
+        name: fDenyTSConnections
+        data: 0
+        type: dword
+
+    - name: Open RDP Firewall on DC
+      community.windows.win_firewall_rule:
+        name: Allow-RDP-TCP-3389
+        localport: 3389
+        action: allow
+        direction: in
+        protocol: tcp
+        state: present
+
+    - name: Add Backup Account to Remote Desktop Users on DC
+      ansible.windows.win_group_membership:
+        name: "Remote Desktop Users"
+        members: ['{{ netbios_name }}\svc_backup']
+        state: present
+
+    - name: Add Backup Account to Backup Operators on DC
+      ansible.windows.win_group_membership:
+        name: "Backup Operators"
+        members: ['{{ netbios_name }}\svc_backup']
+        state: present
+
+# -------------------------------------------------------------------------
+# PLAY 3: PC2 CONFIGURATION (Win10 Pivot Point)
+# -------------------------------------------------------------------------
+- name: Setup PC2 Management Workstation
+  hosts: pc2-mgmt
+  gather_facts: true
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Configure PC2 Access Rights
+      ansible.windows.win_user_right:
+        name: "{{ item.priv }}"
+        users: "{{ item.users }}"
+        action: 'add'
+      loop:
+        - { priv: 'SeRemoteInteractiveLogonRight', users: ['{{ netbios_name }}\svc_mssql', '{{ netbios_name }}\svc_backup'] }
+        - { priv: 'SeImpersonatePrivilege', users: ['{{ netbios_name }}\svc_mssql'] }
+        - { priv: 'SeNetworkLogonRight', users: ['{{ netbios_name }}\svc_mssql'] }
+        - { priv: 'SeNetworkLogonRight', users: ['{{ netbios_name }}\svc_backup'] }
+
+    - name: Add MSSQL Account to Local Management Group
+      ansible.windows.win_group_membership:
+        name: "Remote Management Users"
+        members: ['{{ netbios_name }}\svc_mssql']
+        state: present
+
+    - name: Add Backup Account to Local Management Group
+      ansible.windows.win_group_membership:
+        name: "Remote Management Users"
+        members: ['{{ netbios_name }}\svc_backup']
+        state: present
+
+    - name: Add Backup Account to Local Administrators on PC2
+      ansible.windows.win_group_membership:
+        name: Administrators
+        members: ['{{ netbios_name }}\svc_backup']
+        state: present
+
+    - name: Add MSSQL Account to Local Administrators on PC2
+      ansible.windows.win_group_membership:
+        name: Administrators
+        members: ['{{ netbios_name }}\svc_mssql']
+        state: present
+
+    - name: Ensure John Tan is not a local admin on PC2
+      ansible.windows.win_group_membership:
+        name: Administrators
+        members: ['{{ netbios_name }}\john.tan']
+        state: absent
+
+    - name: Ensure WinRM Is Running on PC2
+      ansible.windows.win_service:
+        name: WinRM
+        state: started
+        start_mode: auto
+
+    - name: Seed Recoverable Backup Credential Material on PC2
+      ansible.windows.win_regedit:
+        path: HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon
+        name: "{{ item.name }}"
+        data: "{{ item.data }}"
+        type: string
+      loop:
+        - { name: 'DefaultUserName', data: '{{ netbios_name }}\svc_backup' }
+        - { name: 'DefaultPassword', data: '{{ password_backup }}' }
+
+# -------------------------------------------------------------------------
+# PLAY 4: PC1 CONFIGURATION (Initial Foothold)
+# -------------------------------------------------------------------------
+- name: Setup PC1 Foothold
+  hosts: pc1-workstation
+  gather_facts: true
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Create local administrator account on PC1
+      ansible.windows.win_user:
+        name: "{{ pc1_local_admin_user }}"
+        password: "{{ pc1_local_admin_password }}"
+        state: present
+        account_disabled: false
+        password_never_expires: true
+        user_cannot_change_password: true
+
+    - name: Add local PC1 admin account to Administrators
+      ansible.windows.win_group_membership:
+        name: Administrators
+        members:
+          - "{{ ansible_hostname }}\\{{ pc1_local_admin_user }}"
+        state: present
+
+    - name: Add local PC1 admin account to Remote Desktop Users
+      ansible.windows.win_group_membership:
+        name: "Remote Desktop Users"
+        members:
+          - "{{ ansible_hostname }}\\{{ pc1_local_admin_user }}"
+        state: present
+
+    - name: Kill Windows Firewall (Booth Mode)
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False
+
+    - name: Ensure IIS Web and FTP Features are Installed
+      ansible.windows.win_optional_feature:
+        name:
+          - IIS-WebServerRole
+          - IIS-FTPServer
+          - IIS-FTPSvc
+        state: present
+        include_parent: true
+
+    - name: Ensure IIS and FTP Services are Running
+      ansible.windows.win_service:
+        name: "{{ item }}"
+        state: started
+        start_mode: auto
+      loop:
+        - W3SVC
+        - FTPSVC
+
+    - name: Publish Homepage with Recon Hint
+      ansible.windows.win_copy:
+        content: |
+          <html>
+          <head><title>Intranet Portal</title></head>
+          <body>
+            <h1>ARETE Internal Web Portal</h1>
+            <p>Maintenance notes may be under <a href="/logs/">/logs/</a>.</p>
+          </body>
+          </html>
+        dest: 'C:\inetpub\wwwroot\index.html'
+
+    - name: Publish robots.txt with Logs Hint
+      ansible.windows.win_copy:
+        content: |
+          User-agent: *
+          Disallow: /logs/
+          # TODO: remove debug.log before production rollout
+        dest: 'C:\inetpub\wwwroot\robots.txt'
+
+    - name: Create Vulnerable Log Directory for LFI
+      ansible.windows.win_file:
+        path: 'C:\inetpub\wwwroot\logs'
+        state: directory
+
+    - name: Drop Leaked Credentials for LFI Discovery
+      ansible.windows.win_copy:
+        content: 'SYSTEM_DEBUG_LOG: Found valid domain entry for J.Tan ({{ netbios_name }}\john.tan) : {{ password_john }}'
+        dest: 'C:\inetpub\wwwroot\logs\debug.log'
+
+    - name: Ensure default IIS identity (IUSR) can read FTP path
+      ansible.windows.win_acl:
+        path: "{{ item }}"
+        user: IUSR
+        rights: ReadAndExecute
+        type: allow
+      loop:
+        - 'C:\inetpub'
+        - 'C:\inetpub\wwwroot'
+        - 'C:\inetpub\wwwroot\logs'
+
+    - name: Ensure John Tan is not a local admin on PC1
+      ansible.windows.win_group_membership:
+        name: Administrators
+        members: ['{{ netbios_name }}\john.tan']
+        state: absent
+
+    - name: Configure anonymous FTP site serving logs on PC1
+      ansible.windows.win_shell: |
+        Import-Module WebAdministration
+
+        # 1. Cleanup
+        if (Get-Website -Name 'Default FTP Site' -ErrorAction SilentlyContinue) { Remove-WebSite -Name 'Default FTP Site' }
+        if (Get-Website -Name 'logs-anon-ftp' -ErrorAction SilentlyContinue) { Remove-WebSite -Name 'logs-anon-ftp' }
+
+        # 2. Create Site
+        New-WebFtpSite -Name 'logs-anon-ftp' -Port 21 -PhysicalPath 'C:\inetpub\wwwroot\logs' -Force
+
+        # 3. Explicitly Map Anonymous to IUSR
+        Set-WebConfigurationProperty -PSPath IIS:\ -Location 'logs-anon-ftp' -Filter /system.ftpServer/security/authentication/anonymousAuthentication -Name enabled -Value True
+        Set-WebConfigurationProperty -PSPath IIS:\ -Location 'logs-anon-ftp' -Filter /system.ftpServer/security/authentication/anonymousAuthentication -Name userName -Value "IUSR"
+        
+        # 4. Set Logon Method to ClearText (3)
+        Set-WebConfigurationProperty -PSPath IIS:\ -Location 'logs-anon-ftp' -Filter /system.ftpServer/security/authentication/anonymousAuthentication -Name logonMethod -Value 3
+
+        # 5. Disable Basic Auth
+        Set-WebConfigurationProperty -PSPath IIS:\ -Location 'logs-anon-ftp' -Filter /system.ftpServer/security/authentication/basicAuthentication -Name enabled -Value False
+
+        # 6. Disable SSL
+        Set-WebConfigurationProperty -PSPath IIS:\ -Filter "system.applicationHost/sites/site[@name='logs-anon-ftp']/ftpServer/security/ssl" -Name controlChannelPolicy -Value 0
+        Set-WebConfigurationProperty -PSPath IIS:\ -Filter "system.applicationHost/sites/site[@name='logs-anon-ftp']/ftpServer/security/ssl" -Name dataChannelPolicy -Value 0
+
+        # 7. Authorization (Allow '?' for anonymous)
+        Clear-WebConfiguration -PSPath IIS:\ -Location 'logs-anon-ftp' -Filter /system.ftpServer/security/authorization
+        Add-WebConfiguration -PSPath IIS:\ -Location 'logs-anon-ftp' -Filter /system.ftpServer/security/authorization -Value @{accessType='Allow';users='?';permissions='Read'}
+
+        # 8. Start (Using appcmd to bypass the COM object bug)
+        Set-ItemProperty 'IIS:\Sites\logs-anon-ftp' -Name serverAutoStart -Value $true
+        & "$env:windir\system32\inetsrv\appcmd.exe" start site /site.name:"logs-anon-ftp" 2>&1 | Out-Null
+        
+        # 9. Force Clean Exit (Prevents Ansible from failing if appcmd says "already started")
+        exit 0
+
+    - name: Allow Stateful FTP and Disable Global Filtering
+      ansible.windows.win_shell: |
+        # 1. Add the service-aware rule
+        netsh advfirewall firewall add rule name="Allow IIS FTP" action=allow service=ftpsvc protocol=TCP dir=in
+
+        # 2. Disable the global stateful FTP filter which can cause hangs in labs
+        netsh advfirewall set global StatefulFTP disable
+
+# -------------------------------------------------------------------------
+# PLAY 5: ENFORCE JOHN NON-ADMIN POLICY ON ALL WINDOWS HOSTS
+# -------------------------------------------------------------------------
+- name: Enforce John Tan non-admin policy everywhere
+  hosts:
+    - dc01
+    - pc1-workstation
+    - pc2-mgmt
+  gather_facts: true
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Ensure John Tan not in local Administrators
+      ansible.windows.win_group_membership:
+        name: Administrators
+        members: ['{{ netbios_name }}\john.tan']
+        state: absent
+
+# -------------------------------------------------------------------------
+# PLAY 6: FINAL OBJECTIVE FLAG (DC01)
+# -------------------------------------------------------------------------
+- name: Place Final Objective on DC01
+  hosts: dc01
+  gather_facts: true
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Remove Legacy Objective Files from Shared/Admin/Challenge Desktops
+      ansible.windows.win_file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - 'C:\Users\Public\Desktop\secret.txt'
+        - 'C:\Users\Public\Desktop\secrets.txt'
+        - 'C:\Users\Administrator\Desktop\secret.txt'
+        - 'C:\Users\Administrator\Desktop\secrets.txt'
+        - 'C:\Users\dc_challenge_admin\Desktop\secret.txt'
+        - 'C:\Users\dc_challenge_admin\Desktop\secrets.txt'
+
+    - name: Ensure Administrator Desktop Exists
+      ansible.windows.win_file:
+        path: 'C:\Users\Administrator\Desktop'
+        state: directory
+
+    - name: Create Administrator Desktop Objective File
+      ansible.windows.win_copy:
+        content: "You Win!"
+        dest: 'C:\Users\Administrator\Desktop\secrets.txt'
+
+    - name: Explicitly deny svc_backup read access to objective file
+      ansible.windows.win_acl:
+        path: 'C:\Users\Administrator\Desktop\secrets.txt'
+        user: '{{ netbios_name }}\svc_backup'
+        rights: Read
+        type: deny

@@ -1,0 +1,11 @@
+domain_name: "arete.sutd.local"
+netbios_name: "ARETE"
+
+# Passwords from rockyou.txt (Common variants)
+password_john: "iloveyou1"       # PC1 Initial Access
+password_mssql: "password123"    # Kerberoastable Account
+password_backup: "secret123"     # The DC-hopping Account
+pc1_local_admin_user: "pc1_local_admin"
+pc1_local_admin_password: "Pc1LocalAdmin!2026"
+pc2_gpedit_admin_user: "pc2-gpedit-admin"
+pc2_gpedit_admin_password: "GpeditAdmin123!"
